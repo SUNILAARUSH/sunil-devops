@@ -1,0 +1,67 @@
+trigger: none
+pr: none
+parameters:
+- name: resourceGroupName
+  displayName: Existing resource group
+  type: string
+  default: rg-sunil-lab
+- name: deploy
+  displayName: Deploy after What-If review
+  type: boolean
+  default: false
+variables:
+  azureServiceConnection: sc-personal-azure
+stages:
+- stage: ValidateAndWhatIf
+  displayName: Validate and preview Key Vault
+  jobs:
+  - job: Preview
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+    - task: AzureCLI@2
+      displayName: Validate and run resource-group What-If
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          az group show --name '${{ parameters.resourceGroupName }}' --output none
+          az bicep build --file azure-resource-labs/key-vault/main.bicep --stdout > /dev/null
+          az deployment group validate \
+            --resource-group '${{ parameters.resourceGroupName }}' \
+            --template-file azure-resource-labs/key-vault/main.bicep \
+            --parameters @azure-resource-labs/key-vault/main.parameters.json
+          az deployment group what-if \
+            --resource-group '${{ parameters.resourceGroupName }}' \
+            --template-file azure-resource-labs/key-vault/main.bicep \
+            --parameters @azure-resource-labs/key-vault/main.parameters.json
+- stage: Deploy
+  displayName: Deploy Key Vault
+  dependsOn: ValidateAndWhatIf
+  condition: and(succeeded(), eq(${{ parameters.deploy }}, true))
+  jobs:
+  - deployment: DeployKeyVault
+    environment: infra-approval
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: Deploy Key Vault
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az deployment group create \
+                  --name "key-vault-$(Build.BuildId)" \
+                  --resource-group '${{ parameters.resourceGroupName }}' \
+                  --template-file azure-resource-labs/key-vault/main.bicep \
+                  --parameters @azure-resource-labs/key-vault/main.parameters.json
