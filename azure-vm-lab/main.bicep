@@ -5,7 +5,7 @@ param location string = resourceGroup().location
 param vmName string = 'vm-lab-01'
 
 @description('Smallest B-series Linux option. Use Standard_B1s if 0.5 GiB RAM is insufficient.')
-param vmSize string = 'Standard_B1ls'
+param vmSize string = 'Standard_B1ls2'
 
 @description('Linux administrator username.')
 param adminUsername string = 'azureuser'
