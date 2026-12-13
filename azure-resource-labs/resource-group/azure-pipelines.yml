@@ -1,0 +1,70 @@
+trigger: none
+pr: none
+parameters:
+- name: location
+  displayName: Azure region
+  type: string
+  default: malaysiawest
+- name: deploy
+  displayName: Deploy after What-If review
+  type: boolean
+  default: false
+variables:
+  azureServiceConnection: sc-personal-azure
+stages:
+- stage: ValidateAndWhatIf
+  displayName: Validate and preview Resource Group
+  jobs:
+  - job: Preview
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+    - task: AzureCLI@2
+      displayName: Validate and run subscription What-If
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          az bicep build --file azure-resource-labs/resource-group/main.bicep --stdout > /dev/null
+          az deployment sub validate \
+            --location '${{ parameters.location }}' \
+            --template-file azure-resource-labs/resource-group/main.bicep \
+            --parameters @azure-resource-labs/resource-group/main.parameters.json \
+              location='${{ parameters.location }}'
+          az deployment sub what-if \
+            --location '${{ parameters.location }}' \
+            --template-file azure-resource-labs/resource-group/main.bicep \
+            --parameters @azure-resource-labs/resource-group/main.parameters.json \
+              location='${{ parameters.location }}'
+- stage: Deploy
+  displayName: Deploy Resource Group
+  dependsOn: ValidateAndWhatIf
+  condition: and(succeeded(), eq(${{ parameters.deploy }}, true))
+  jobs:
+  - deployment: DeployResourceGroup
+    environment: infra-approval
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: Create or update Resource Group
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az deployment sub create \
+                  --name "resource-group-$(Build.BuildId)" \
+                  --location '${{ parameters.location }}' \
+                  --template-file azure-resource-labs/resource-group/main.bicep \
+                  --parameters @azure-resource-labs/resource-group/main.parameters.json \
+                    location='${{ parameters.location }}'
+                az group show --name "rg-sunil-lab" --output table
