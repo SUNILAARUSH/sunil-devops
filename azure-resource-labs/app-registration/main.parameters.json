@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "appUniqueName": { "value": "sunil-devops-lab-app-001" },
+    "appDisplayName": { "value": "Sunil DevOps Lab App" },
+    "appDescription": { "value": "Learning app registration managed through Microsoft Graph Bicep and Azure DevOps." }
+  }
+}
