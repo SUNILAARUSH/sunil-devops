@@ -1,0 +1,12 @@
+# Never commit SSH private keys or credentials
+*.pem
+*.key
+id_rsa
+id_ed25519
+.azure/
+.env
+.env.*
+
+# Local deployment output
+*.log
+.DS_Store
