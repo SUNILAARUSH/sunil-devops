@@ -5,6 +5,10 @@ parameters:
   displayName: Azure region
   type: string
   default: malaysiawest
+- name: resourceGroupName
+  displayName: Resource group name
+  type: string
+  default: rg-sunil-lab
 - name: deploy
   displayName: Deploy after What-If review
   type: boolean
@@ -33,6 +37,7 @@ stages:
             --location '${{ parameters.location }}' \
             --template-file azure-resource-labs/resource-group/main.bicep \
             --parameters @azure-resource-labs/resource-group/main.parameters.json \
+              resourceGroupName='${{ parameters.resourceGroupName }}' \
               location='${{ parameters.location }}'
           az deployment sub what-if \
             --location '${{ parameters.location }}' \
@@ -66,5 +71,6 @@ stages:
                   --location '${{ parameters.location }}' \
                   --template-file azure-resource-labs/resource-group/main.bicep \
                   --parameters @azure-resource-labs/resource-group/main.parameters.json \
+                    resourceGroupName='${{ parameters.resourceGroupName }}' \
                     location='${{ parameters.location }}'
-                az group show --name "rg-sunil-lab" --output table
+                az group show --name '${{ parameters.resourceGroupName }}' --output table
