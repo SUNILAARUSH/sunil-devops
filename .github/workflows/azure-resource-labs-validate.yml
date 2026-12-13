@@ -1,0 +1,51 @@
+name: Validate Azure Resource Lab Bicep
+
+on:
+  push:
+    paths:
+      - "azure-resource-labs/**"
+      - ".github/workflows/azure-resource-labs-validate.yml"
+  pull_request:
+    paths:
+      - "azure-resource-labs/**"
+      - ".github/workflows/azure-resource-labs-validate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Compile Bicep and validate parameter JSON
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Confirm Azure CLI
+        run: az version
+
+      - name: Install Bicep
+        run: az bicep install
+
+      - name: Compile resource templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          for template in \
+            azure-resource-labs/resource-group/main.bicep \
+            azure-resource-labs/storage-account/main.bicep \
+            azure-resource-labs/key-vault/main.bicep \
+            azure-resource-labs/app-registration/main.bicep
+          do
+            echo "Compiling $template"
+            az bicep build --file "$template" --stdout > /dev/null
+          done
+
+      - name: Validate parameter JSON
+        run: |
+          python -m json.tool azure-resource-labs/resource-group/main.parameters.json > /dev/null
+          python -m json.tool azure-resource-labs/storage-account/main.parameters.json > /dev/null
+          python -m json.tool azure-resource-labs/key-vault/main.parameters.json > /dev/null
+          python -m json.tool azure-resource-labs/app-registration/main.parameters.json > /dev/null
+          python -m json.tool azure-resource-labs/app-registration/bicepconfig.json > /dev/null
