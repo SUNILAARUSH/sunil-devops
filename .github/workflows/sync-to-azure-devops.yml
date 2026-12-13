@@ -1,0 +1,39 @@
+name: Sync GitHub to Azure DevOps
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Push main to Azure DevOps
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate sync settings
+        env:
+          AZDO_REPO_URL: ${{ secrets.AZDO_REPO_URL }}
+          AZDO_PAT: ${{ secrets.AZDO_PAT }}
+        run: |
+          set -euo pipefail
+          test -n "$AZDO_REPO_URL" || { echo "Missing GitHub secret AZDO_REPO_URL"; exit 1; }
+          test -n "$AZDO_PAT" || { echo "Missing GitHub secret AZDO_PAT"; exit 1; }
+
+      - name: Push main branch to Azure DevOps
+        env:
+          AZDO_REPO_URL: ${{ secrets.AZDO_REPO_URL }}
+          AZDO_PAT: ${{ secrets.AZDO_PAT }}
+        run: |
+          set -euo pipefail
+          AUTH_HEADER="$(printf ':%s' "$AZDO_PAT" | base64 | tr -d '\n')"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH_HEADER" \
+            push "$AZDO_REPO_URL" HEAD:refs/heads/main
