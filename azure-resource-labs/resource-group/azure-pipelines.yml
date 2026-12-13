@@ -43,6 +43,7 @@ stages:
             --location '${{ parameters.location }}' \
             --template-file azure-resource-labs/resource-group/main.bicep \
             --parameters @azure-resource-labs/resource-group/main.parameters.json \
+              resourceGroupName='${{ parameters.resourceGroupName }}' \
               location='${{ parameters.location }}'
 - stage: Deploy
   displayName: Deploy Resource Group
