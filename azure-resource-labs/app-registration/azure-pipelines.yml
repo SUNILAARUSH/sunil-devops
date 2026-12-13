@@ -1,0 +1,61 @@
+trigger: none
+pr: none
+parameters:
+- name: deploymentLocation
+  displayName: Deployment metadata region
+  type: string
+  default: malaysiawest
+- name: deploy
+  displayName: Deploy App Registration
+  type: boolean
+  default: false
+variables:
+  entraServiceConnection: sc-entra-app-registration
+stages:
+- stage: Validate
+  displayName: Compile Microsoft Graph Bicep
+  jobs:
+  - job: Compile
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+    - task: AzureCLI@2
+      displayName: Build App Registration template
+      inputs:
+        azureSubscription: $(entraServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          az bicep version
+          az bicep build --file azure-resource-labs/app-registration/main.bicep --stdout > /dev/null
+          echo "Template compilation succeeded."
+          echo "Microsoft Graph Bicep does not support What-If. Deployment remains disabled unless explicitly selected."
+- stage: Deploy
+  displayName: Deploy Entra App Registration
+  dependsOn: Validate
+  condition: and(succeeded(), eq(${{ parameters.deploy }}, true))
+  jobs:
+  - deployment: DeployAppRegistration
+    environment: infra-approval
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: Create application and service principal
+            inputs:
+              azureSubscription: $(entraServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az deployment tenant create \
+                  --name "entra-app-registration-$(Build.BuildId)" \
+                  --location '${{ parameters.deploymentLocation }}' \
+                  --template-file azure-resource-labs/app-registration/main.bicep \
+                  --parameters @azure-resource-labs/app-registration/main.parameters.json
