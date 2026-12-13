@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "malaysiawest"
+    },
+    "vmName": {
+      "value": "vm-lab-01"
+    },
+    "vmSize": {
+      "value": "Standard_B1ls"
+    },
+    "adminUsername": {
+      "value": "azureuser"
+    }
+  }
+}
