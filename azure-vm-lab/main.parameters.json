@@ -5,14 +5,17 @@
     "location": {
       "value": "malaysiawest"
     },
-    "vmName": {
-      "value": "vm-lab-01"
-    },
-    "vmSize": {
-      "value": "Standard_B1ls2"
-    },
     "adminUsername": {
       "value": "azureuser"
+    },
+    "vmConfigs": {
+      "value": [
+        { "name": "vm-lab-01", "vmSize": "Standard_B1s" },
+        { "name": "vm-lab-02", "vmSize": "Standard_B1s" },
+        { "name": "vm-lab-03", "vmSize": "Standard_B1s" },
+        { "name": "vm-lab-04", "vmSize": "Standard_B1s" },
+        { "name": "vm-lab-05", "vmSize": "Standard_B1s" }
+      ]
     }
   }
 }
