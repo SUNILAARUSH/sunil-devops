@@ -31,12 +31,12 @@ echo "Region: $LOCATION"
 echo "Resource group: $RESOURCE_GROUP"
 echo "VM: $VM_NAME"
 echo "SSH will be allowed only from: $PUBLIC_IP/32"
-echo "VM size is set in main.parameters.json (default: Standard_B1ls)."
+echo "VM size is set in main.parameters.json (default: Standard_B1ls2). Change it to Standard_B1s for 1 GiB RAM."
 echo
 
 echo "Checking whether the requested VM size is available in the region..."
 az vm list-skus --location "$LOCATION" --size Standard_B --all \
-  --query "[?name=='Standard_B1ls' || name=='Standard_B1s'].{Name:name,Restrictions:restrictions}" -o table
+  --query "[?name=='Standard_B1ls2' || name=='Standard_B1s'].{Name:name,Restrictions:restrictions}" -o table
 
 echo "Creating or confirming the resource group..."
 az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
