@@ -1,12 +1,6 @@
 @description('Azure region for all resources.')
 param location string = resourceGroup().location
 
-@description('Virtual machine name.')
-param vmName string = 'vm-lab-01'
-
-@description('Smallest B-series Linux option. Use Standard_B1s if 0.5 GiB RAM is insufficient.')
-param vmSize string = 'Standard_B1ls2'
-
 @description('Linux administrator username.')
 param adminUsername string = 'azureuser'
 
@@ -17,11 +11,28 @@ param adminPublicKey string
 @description('Your public IPv4 address in CIDR notation, for example 198.51.100.24/32.')
 param sshSourceAddress string
 
-var vnetName = '${vmName}-vnet'
-var subnetName = 'snet-vm'
-var nsgName = '${vmName}-nsg'
-var publicIpName = '${vmName}-pip'
-var nicName = '${vmName}-nic'
+@minLength(1)
+@maxLength(5)
+@description('One to five VM definitions. Each item must contain name and vmSize.')
+param vmConfigs array = [
+  { name: 'vm-lab-01', vmSize: 'Standard_B1s' }
+  { name: 'vm-lab-02', vmSize: 'Standard_B1s' }
+  { name: 'vm-lab-03', vmSize: 'Standard_B1s' }
+  { name: 'vm-lab-04', vmSize: 'Standard_B1s' }
+  { name: 'vm-lab-05', vmSize: 'Standard_B1s' }
+]
+
+var vnetName = 'vm-lab-vnet'
+var nsgName = 'vm-lab-nsg'
+var subnetName = 'snet-vm-lab'
+var commonTags = {
+  Project: 'Personal-VM-Lab'
+  Environment: 'Dev'
+  Owner: 'Sunil'
+  ManagedBy: 'Bicep'
+  Purpose: 'Learning'
+  CostCenter: 'Personal'
+}
 
 resource nsg 'Microsoft.Network/networkSecurityGroups@2023-11-01' = {
   name: nsgName
@@ -43,10 +54,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2023-11-01' = {
       }
     ]
   }
-  tags: {
-    purpose: 'personal-vm-lab'
-    managedBy: 'Bicep'
-  }
+  tags: commonTags
 }
 
 resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
@@ -58,25 +66,23 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
         '10.20.0.0/16'
       ]
     }
+    subnets: [
+      {
+        name: subnetName
+        properties: {
+          addressPrefix: '10.20.1.0/24'
+          networkSecurityGroup: {
+            id: nsg.id
+          }
+        }
+      }
+    ]
   }
-  tags: {
-    purpose: 'personal-vm-lab'
-  }
+  tags: commonTags
 }
 
-resource subnet 'Microsoft.Network/virtualNetworks/subnets@2023-11-01' = {
-  parent: vnet
-  name: subnetName
-  properties: {
-    addressPrefix: '10.20.1.0/24'
-    networkSecurityGroup: {
-      id: nsg.id
-    }
-  }
-}
-
-resource publicIp 'Microsoft.Network/publicIPAddresses@2023-11-01' = {
-  name: publicIpName
+resource publicIps 'Microsoft.Network/publicIPAddresses@2023-11-01' = [for vmConfig in vmConfigs: {
+  name: '${vmConfig.name}-pip'
   location: location
   sku: {
     name: 'Standard'
@@ -86,13 +92,11 @@ resource publicIp 'Microsoft.Network/publicIPAddresses@2023-11-01' = {
     publicIPAllocationMethod: 'Static'
     publicIPAddressVersion: 'IPv4'
   }
-  tags: {
-    purpose: 'personal-vm-lab'
-  }
-}
+  tags: commonTags
+}]
 
-resource nic 'Microsoft.Network/networkInterfaces@2023-11-01' = {
-  name: nicName
+resource nics 'Microsoft.Network/networkInterfaces@2023-11-01' = [for (vmConfig, i) in vmConfigs: {
+  name: '${vmConfig.name}-nic'
   location: location
   properties: {
     ipConfigurations: [
@@ -101,26 +105,25 @@ resource nic 'Microsoft.Network/networkInterfaces@2023-11-01' = {
         properties: {
           privateIPAllocationMethod: 'Dynamic'
           subnet: {
-            id: subnet.id
+            id: vnet.properties.subnets[0].id
           }
           publicIPAddress: {
-            id: publicIp.id
+            id: publicIps[i].id
           }
         }
       }
     ]
   }
-  tags: {
-    purpose: 'personal-vm-lab'
-  }
-}
+  tags: commonTags
+}]
 
-resource vm 'Microsoft.Compute/virtualMachines@2024-03-01' = {
-  name: vmName
+@batchSize(5)
+resource vms 'Microsoft.Compute/virtualMachines@2024-03-01' = [for (vmConfig, i) in vmConfigs: {
+  name: vmConfig.name
   location: location
   properties: {
     hardwareProfile: {
-      vmSize: vmSize
+      vmSize: vmConfig.vmSize
     }
     storageProfile: {
       imageReference: {
@@ -138,7 +141,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-03-01' = {
       }
     }
     osProfile: {
-      computerName: vmName
+      computerName: vmConfig.name
       adminUsername: adminUsername
       linuxConfiguration: {
         disablePasswordAuthentication: true
@@ -155,7 +158,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-03-01' = {
     networkProfile: {
       networkInterfaces: [
         {
-          id: nic.id
+          id: nics[i].id
           properties: {
             primary: true
             deleteOption: 'Delete'
@@ -164,12 +167,12 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-03-01' = {
       ]
     }
   }
-  tags: {
-    purpose: 'personal-vm-lab'
-    managedBy: 'Bicep'
-  }
-}
+  tags: commonTags
+}]
 
-output vmName string = vm.name
-output publicIpAddress string = publicIp.properties.ipAddress
-output sshCommand string = 'ssh -i ~/.ssh/azure-vm-lab ${adminUsername}@${publicIp.properties.ipAddress}'
+output vmDetails array = [for (vmConfig, i) in vmConfigs: {
+  name: vmConfig.name
+  vmSize: vmConfig.vmSize
+  publicIpAddress: publicIps[i].properties.ipAddress
+  sshCommand: 'ssh -i ~/.ssh/azure-vm-lab ${adminUsername}@${publicIps[i].properties.ipAddress}'
+}]
