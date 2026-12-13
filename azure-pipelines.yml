@@ -1,0 +1,99 @@
+trigger: none
+pr: none
+
+parameters:
+- name: location
+  displayName: Azure region
+  type: string
+  default: malaysiawest
+- name: resourceGroup
+  displayName: Resource group
+  type: string
+  default: rg-vm-lab
+- name: deploy
+  displayName: Deploy after What-If review
+  type: boolean
+  default: false
+
+variables:
+  azureServiceConnection: sc-personal-azure
+
+stages:
+- stage: ValidateAndWhatIf
+  displayName: Validate Bicep and show What-If
+  jobs:
+  - job: Validate
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - checkout: self
+    - task: AzureCLI@2
+      displayName: Validate and preview five-VM deployment
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          : "${SSH_PUBLIC_KEY:?Create pipeline variable sshPublicKey with your SSH public key}"
+          : "${SSH_SOURCE_ADDRESS:?Create pipeline variable sshSourceAddress with your public IPv4 /32}"
+          python3 -c 'import ipaddress,sys; n=ipaddress.ip_network(sys.argv[1], strict=True); assert n.version == 4 and n.prefixlen == 32' "$SSH_SOURCE_ADDRESS"
+          az account show --query '{subscription:name,id:id}' -o table
+          az group create --name '${{ parameters.resourceGroup }}' --location '${{ parameters.location }}' --output none
+          az bicep build --file azure-vm-lab/main.bicep --stdout > /dev/null
+          az deployment group validate \
+            --resource-group '${{ parameters.resourceGroup }}' \
+            --template-file azure-vm-lab/main.bicep \
+            --parameters @azure-vm-lab/main.parameters.json \
+              location='${{ parameters.location }}' \
+              adminPublicKey="$SSH_PUBLIC_KEY" \
+              sshSourceAddress="$SSH_SOURCE_ADDRESS"
+          az deployment group what-if \
+            --resource-group '${{ parameters.resourceGroup }}' \
+            --template-file azure-vm-lab/main.bicep \
+            --parameters @azure-vm-lab/main.parameters.json \
+              location='${{ parameters.location }}' \
+              adminPublicKey="$SSH_PUBLIC_KEY" \
+              sshSourceAddress="$SSH_SOURCE_ADDRESS"
+      env:
+        SSH_PUBLIC_KEY: $(sshPublicKey)
+        SSH_SOURCE_ADDRESS: $(sshSourceAddress)
+
+- stage: Deploy
+  displayName: Deploy five VMs
+  dependsOn: ValidateAndWhatIf
+  condition: and(succeeded(), eq(${{ parameters.deploy }}, true))
+  jobs:
+  - deployment: DeployFiveVMs
+    displayName: Deploy after environment approval
+    environment: vm-lab-approval
+    pool:
+      vmImage: ubuntu-latest
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: Deploy five VMs with Bicep
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az deployment group create \
+                  --name "vm-lab-five-$(Build.BuildId)" \
+                  --resource-group '${{ parameters.resourceGroup }}' \
+                  --template-file azure-vm-lab/main.bicep \
+                  --parameters @azure-vm-lab/main.parameters.json \
+                    location='${{ parameters.location }}' \
+                    adminPublicKey="$SSH_PUBLIC_KEY" \
+                    sshSourceAddress="$SSH_SOURCE_ADDRESS"
+                az deployment group show \
+                  --resource-group '${{ parameters.resourceGroup }}' \
+                  --name "vm-lab-five-$(Build.BuildId)" \
+                  --query 'properties.outputs.vmDetails.value' -o table
+            env:
+              SSH_PUBLIC_KEY: $(sshPublicKey)
+              SSH_SOURCE_ADDRESS: $(sshSourceAddress)
