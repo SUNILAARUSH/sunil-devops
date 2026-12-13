@@ -1,0 +1,32 @@
+name: Validate Azure VM Bicep
+
+on:
+  push:
+    paths:
+      - "azure-vm-lab/**"
+      - ".github/workflows/azure-vm-bicep-validate.yml"
+  pull_request:
+    paths:
+      - "azure-vm-lab/**"
+      - ".github/workflows/azure-vm-bicep-validate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Compile Bicep and validate parameters
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Bicep
+        run: az bicep install
+
+      - name: Compile Bicep template
+        run: az bicep build --file azure-vm-lab/main.bicep --stdout > /dev/null
+
+      - name: Validate deployment parameters JSON
+        run: python -m json.tool azure-vm-lab/main.parameters.json > /dev/null
