@@ -2,10 +2,13 @@
 set -euo pipefail
 RESOURCE_GROUP="${RESOURCE_GROUP:-rg-vm-lab}"
 VM_NAME="${VM_NAME:-}"
+TARGETS=()
 if [[ -n "$VM_NAME" ]]; then
   TARGETS=("$VM_NAME")
 else
-  mapfile -t TARGETS < <(az vm list --resource-group "$RESOURCE_GROUP" --query "[].name" -o tsv)
+  while IFS= read -r VM; do
+    [[ -n "$VM" ]] && TARGETS+=("$VM")
+  done < <(az vm list --resource-group "$RESOURCE_GROUP" --query "[].name" -o tsv)
 fi
 [[ "${#TARGETS[@]}" -gt 0 ]] || { echo "No VMs found in $RESOURCE_GROUP."; exit 0; }
 echo "This will deallocate: ${TARGETS[*]}"
