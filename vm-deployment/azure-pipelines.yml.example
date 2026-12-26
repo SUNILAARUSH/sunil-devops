@@ -1,0 +1,3 @@
+# Use azure-pipelines.yml as the pipeline entry point.
+# This file intentionally contains no secrets.
+# Set vmAdminPassword as a secret pipeline variable.
