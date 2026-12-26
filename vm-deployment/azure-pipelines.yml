@@ -1,0 +1,137 @@
+trigger: none
+pr: none
+
+parameters:
+- name: vmName
+  displayName: VM name
+  type: string
+  default: 'vm-dev-001'
+- name: resourceGroupName
+  displayName: Existing resource group
+  type: string
+  default: 'rg-dev'
+- name: location
+  displayName: Azure region
+  type: string
+  default: 'northeurope'
+  values:
+  - northeurope
+  - westeurope
+  - eastus
+  - southeastasia
+  - centralindia
+- name: vnetName
+  displayName: Existing VNet name
+  type: string
+  default: 'vnet-dev'
+- name: subnetName
+  displayName: Existing subnet name
+  type: string
+  default: 'snet-default'
+- name: vmSize
+  displayName: VM size
+  type: string
+  default: 'Standard_B2s'
+- name: osImage
+  displayName: Operating system
+  type: string
+  default: 'WindowsServer2022'
+  values:
+  - WindowsServer2022
+  - Ubuntu2204
+- name: adminUsername
+  displayName: Local admin username
+  type: string
+  default: 'azureadmin'
+- name: createPublicIp
+  displayName: Create public IP
+  type: boolean
+  default: false
+- name: osDiskSizeGB
+  displayName: OS disk size in GB
+  type: number
+  default: 128
+
+variables:
+  azureServiceConnection: 'sc-azure-dev'
+  templateFile: '$(Build.SourcesDirectory)/vm-deployment/main.bicep'
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+- stage: Validate
+  displayName: Validate Bicep and inputs
+  jobs:
+  - job: ValidateBicep
+    steps:
+    - checkout: self
+    - task: AzureCLI@2
+      displayName: Bicep build and ARM validation
+      inputs:
+        azureSubscription: '$(azureServiceConnection)'
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          az bicep install
+          az bicep build --file "$(templateFile)"
+          az group show --name "${{ parameters.resourceGroupName }}" --output none
+          az network vnet subnet show \
+            --resource-group "${{ parameters.resourceGroupName }}" \
+            --vnet-name "${{ parameters.vnetName }}" \
+            --name "${{ parameters.subnetName }}" --output none
+          az deployment group validate \
+            --resource-group "${{ parameters.resourceGroupName }}" \
+            --template-file "$(templateFile)" \
+            --parameters vmName="${{ parameters.vmName }}" \
+              location="${{ parameters.location }}" \
+              vnetName="${{ parameters.vnetName }}" \
+              subnetName="${{ parameters.subnetName }}" \
+              vmSize="${{ parameters.vmSize }}" \
+              osImage="${{ parameters.osImage }}" \
+              adminUsername="${{ parameters.adminUsername }}" \
+              adminPassword="$VM_ADMIN_PASSWORD" \
+              createPublicIp=${{ parameters.createPublicIp }} \
+              osDiskSizeGB=${{ parameters.osDiskSizeGB }}
+      env:
+        VM_ADMIN_PASSWORD: $(vmAdminPassword)
+
+- stage: Deploy
+  displayName: Deploy virtual machine
+  dependsOn: Validate
+  condition: succeeded()
+  jobs:
+  - deployment: DeployVM
+    displayName: Deploy VM to Azure
+    environment: 'azure-vm-deployment'
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: Deploy Bicep template
+            inputs:
+              azureSubscription: '$(azureServiceConnection)'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az deployment group create \
+                  --name "vm-${{ parameters.vmName }}-$(Build.BuildId)" \
+                  --resource-group "${{ parameters.resourceGroupName }}" \
+                  --template-file "$(templateFile)" \
+                  --parameters vmName="${{ parameters.vmName }}" \
+                    location="${{ parameters.location }}" \
+                    vnetName="${{ parameters.vnetName }}" \
+                    subnetName="${{ parameters.subnetName }}" \
+                    vmSize="${{ parameters.vmSize }}" \
+                    osImage="${{ parameters.osImage }}" \
+                    adminUsername="${{ parameters.adminUsername }}" \
+                    adminPassword="$VM_ADMIN_PASSWORD" \
+                    createPublicIp=${{ parameters.createPublicIp }} \
+                    osDiskSizeGB=${{ parameters.osDiskSizeGB }} \
+                  --query "properties.outputs" --output json
+            env:
+              VM_ADMIN_PASSWORD: $(vmAdminPassword)
